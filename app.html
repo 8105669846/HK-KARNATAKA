@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SALAHE App</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <div class="brand">
+          <a href="index.html" class="logo" style="text-decoration:none;">SALAHE</a>
+          <span class="tagline">Smart Advice for Every Farmer</span>
+        </div>
+        <nav class="nav">
+          <button id="logoutBtn" class="btn btn-outline">Logout</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="section">
+      <div class="container app">
+        <aside class="sidebar">
+          <h3>Features</h3>
+          <ul class="feature-list">
+            <li>Voice & text chat in local language</li>
+            <li>Crop advisory by season & region</li>
+            <li>Market trends and mandi prices</li>
+            <li>Government schemes guidance</li>
+            <li>Wellbeing and community support</li>
+          </ul>
+        </aside>
+        <section class="chat">
+          <div class="chat-header">
+            <div>
+              <strong>Ask SALAHE</strong>
+              <div class="helper">Try: "Should I irrigate my wheat this week?"</div>
+            </div>
+            <div id="userInfo" class="helper"></div>
+          </div>
+          <div id="chatBody" class="chat-body"></div>
+          <div class="chat-input">
+            <input id="chatInput" type="text" placeholder="Speak or type your question..." />
+            <button id="micBtn" class="icon-btn" title="Speak">🎤</button>
+            <button id="sendBtn" class="btn">Send</button>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>© <span id="year"></span> SALAHE</span>
+        <a href="index.html" class="btn btn-sm btn-outline">Back to Home</a>
+      </div>
+    </footer>
+
+    <script src="scripts/auth.js"></script>
+    <script src="scripts/voice.js"></script>
+    <script>
+      document.getElementById('year').textContent = new Date().getFullYear();
+
+      // Auth guard
+      const user = window.Auth.requireAuth();
+      document.getElementById('userInfo').textContent = user ? (user.name || user.email) : '';
+
+      // Logout
+      document.getElementById('logoutBtn').addEventListener('click', function() {
+        window.Auth.logout();
+        window.location.href = 'index.html';
+      });
+
+      // Upload & analysis UI (left sidebar append)
+      (function(){
+        const aside = document.querySelector('.sidebar');
+        const wrap = document.createElement('div');
+        wrap.style.marginTop = '16px';
+        wrap.innerHTML = `
+          <h3>Plant Health Check</h3>
+          <input id="plantFile" type="file" accept="image/*" />
+          <div class="progress">
+            <div class="progress-bar"><span id="progBar"></span></div>
+            <div id="progText" class="helper">No analysis yet</div>
+          </div>
+          <ul class="steps" id="stepsList">
+            <li><span class="step-dot"></span><span>Upload photo</span></li>
+            <li><span class="step-dot"></span><span>Scanning leaves</span></li>
+            <li><span class="step-dot"></span><span>Detecting pests/disease</span></li>
+            <li><span class="step-dot"></span><span>Estimating health</span></li>
+            <li><span class="step-dot"></span><span>Advice ready</span></li>
+          </ul>
+        `;
+        aside.appendChild(wrap);
+      })();
+
+      // Simple chat
+      const chatBody = document.getElementById('chatBody');
+      const chatInput = document.getElementById('chatInput');
+      const sendBtn = document.getElementById('sendBtn');
+      const micBtn = document.getElementById('micBtn');
+
+      function addMsg(text, who) {
+        const div = document.createElement('div');
+        div.className = 'msg ' + who;
+        div.textContent = text;
+        chatBody.appendChild(div);
+        chatBody.scrollTop = chatBody.scrollHeight;
+      }
+
+      function mockBotResponse(userMessage) {
+        // Very simple rule-based mock for demo
+        const lower = userMessage.toLowerCase();
+        if (lower.includes('irrigate') || lower.includes('paani')) {
+          return 'Rain expected in many regions on Thursday. Prefer light irrigation on Friday morning to conserve water.';
+        }
+        if (lower.includes('price') || lower.includes('mandi')) {
+          return 'Local mandi prices vary by district. Check today’s rates at your nearest market; consider storing produce if prices are suppressed.';
+        }
+        if (lower.includes('scheme') || lower.includes('yojana')) {
+          return 'You may be eligible for PM-KISAN and crop insurance schemes. I can list documents and steps if you share your state.';
+        }
+        if (lower.includes('pest') || lower.includes('keeda')) {
+          return 'For pest control, monitor early signs and use targeted, low-toxicity treatments. Share crop and symptoms for specifics.';
+        }
+        return 'Thanks for your question. Tell me your crop, location, and current stage for precise guidance.';
+      }
+
+      function send() {
+        const text = chatInput.value.trim();
+        if (!text) return;
+        addMsg(text, 'user');
+        chatInput.value = '';
+        const reply = mockBotResponse(text);
+        setTimeout(() => {
+          addMsg(reply, 'bot');
+          window.SalaheVoice.speak(reply);
+        }, 400);
+      }
+
+      sendBtn.addEventListener('click', send);
+      chatInput.addEventListener('keydown', function(e) { if (e.key === 'Enter') send(); });
+      micBtn.addEventListener('click', function() { window.SalaheVoice.startListening(onHeard); });
+
+      function onHeard(text) {
+        if (!text) return;
+        chatInput.value = text;
+        send();
+      }
+
+      // Welcome message
+      addMsg('Namaste! I am SALAHE. How can I help you today?', 'bot');
+
+      // Image analysis mock
+      const plantFile = document.getElementById('plantFile');
+      const progBar = document.getElementById('progBar');
+      const progText = document.getElementById('progText');
+      const stepsList = document.getElementById('stepsList');
+
+      function setProgress(p) {
+        progBar.style.width = p + '%';
+        progText.textContent = 'Health estimate: ' + p + '%';
+      }
+      function setStepDone(idx) {
+        const items = stepsList.querySelectorAll('li');
+        items.forEach((li, i) => {
+          if (i <= idx) li.classList.add('done');
+        });
+      }
+      function resetSteps() {
+        progBar.style.width = '0%';
+        progText.textContent = 'No analysis yet';
+        stepsList.querySelectorAll('li').forEach(li => li.classList.remove('done'));
+      }
+
+      plantFile.addEventListener('change', function(){
+        if (!this.files || !this.files[0]) return;
+        resetSteps();
+        // Mock analysis pipeline
+        setStepDone(0);
+        setTimeout(()=>{ setStepDone(1); setProgress(25); }, 500);
+        setTimeout(()=>{ setStepDone(2); setProgress(45); }, 1200);
+        setTimeout(()=>{ setStepDone(3); setProgress(68); }, 2000);
+        setTimeout(()=>{ setStepDone(4); setProgress(82); addMsg('Analysis complete. Crop health ~82%. Minor leaf spots detected; consider neem oil spray in the evening and monitor moisture.', 'bot'); }, 2600);
+      });
+    </script>
+  </body>
+  </html>
+
+
